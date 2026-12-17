@@ -1,5 +1,6 @@
 local markup = require("folio.formats.markup")
 local text = require("folio.formats.text")
+local txt = require("folio.formats.txt")
 local M = {}
 
 local function unquote(value)
@@ -110,7 +111,7 @@ function M.load(path)
     end)
   end
 
-  local chapters = {}
+  local sections, has_toc = {}, false
   for _, entry in ipairs(markup.children(spine, "itemref")) do
     local target = manifest[entry.attrs.idref]
     if not target then
@@ -124,13 +125,13 @@ function M.load(path)
     end)
     local chapter_title = vim.trim(markup.plain(heading or markup.named(tree, "title")))
     if chapter_title == "" then
-      chapter_title = "Chapter " .. (#chapters + 1)
+      chapter_title = "Chapter " .. (#sections + 1)
     end
     local starts, seen = {}, {}
     for _, label in ipairs(labels[target] or {}) do
       local at = label.id == "" and 1 or ids[label.id]
       if at and not seen[at] then
-        starts[#starts + 1] = { at = at, title = label.title }
+        starts[#starts + 1] = { at = at, title = label.title, toc = true }
         seen[at] = true
       end
     end
@@ -144,9 +145,42 @@ function M.load(path)
       local after = starts[index + 1] and starts[index + 1].at or (#body_text + 1)
       local content = body_text:sub(start.at, after - 1)
       if content:find("%S") then
-        chapters[#chapters + 1] = { title = start.title, text = content }
+        sections[#sections + 1] = { title = start.title, text = content, toc = start.toc }
+        has_toc = has_toc or start.toc == true
       end
     end
+  end
+
+  local chapters, previous_inferred = {}, false
+  for _, section in ipairs(sections) do
+    local headings = 0
+    local parts = text.split(section.text, function(line)
+      local title = txt.heading(line)
+      if title then
+        headings = headings + 1
+      end
+      return title
+    end)
+    -- A heading at the start of a TOC section is already represented by its anchor.
+    local has_prefix = #parts > headings
+    local unlisted = section.toc and not has_prefix and headings - 1 or headings
+    local inferred = unlisted >= (has_toc and 3 or 1)
+    if inferred then
+      if has_prefix or section.toc then
+        parts[1].title = section.title
+      end
+      local first = 1
+      if has_prefix and previous_inferred and not section.toc then
+        -- A spine file can start mid-chapter before its first heading.
+        local previous = chapters[#chapters]
+        previous.text = vim.trim(previous.text) .. "\n\n" .. vim.trim(parts[1].text)
+        first = 2
+      end
+      vim.list_extend(chapters, parts, first)
+    else
+      chapters[#chapters + 1] = { title = section.title, text = section.text }
+    end
+    previous_inferred = inferred
   end
   return { title = title, chapters = chapters }
 end

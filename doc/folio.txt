@@ -77,13 +77,19 @@ TXT             UTF-8, with GB18030 fallback. Common Chinese chapter headings
                 and English Chapter headings split text into chapters.
 Markdown        ATX headings split chapters. Text retains Markdown syntax.
 EPUB            Requires unzip. Follows OPF spine and EPUB 3 nav/EPUB 2 NCX.
+                With no usable TOC, uses TXT headings to split chapters.
+                With a TOC, also splits sections that have at least three
+                TXT-style headings missing from the TOC.
 FB2             Reads XML sections in source order.
 HTML/HTM        Extracts plain text.
-MOBI/AZW/AZW3   Requires ebook-convert from Calibre.
-PDF             Requires pdftotext from Poppler.
+MOBI/AZW/AZW3   Requires ebook-convert from Calibre. Uses ebook-meta for the
+                book title when available.
+PDF             Requires pdftotext from Poppler. Uses pdfinfo for the book
+                title when available.
 DOCX/ODT/RTF    Requires pandoc. RST and Org are available through :Folio.
 
-Converted text is cached at stdpath('cache')/folio. Reading is plain text.
+Converted text and metadata titles are cached at stdpath('cache')/folio.
+Folio displays the filename when no title is available. Reading is plain text.
 Images, CSS, fixed-layout EPUB, DRM and OCR are outside Folio's scope.
 
  vim:tw=78:ts=8:noet:ft=help:norl:

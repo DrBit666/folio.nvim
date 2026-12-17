@@ -24,14 +24,14 @@ Run `:Folio` with no argument to read the file of the current buffer. Folio read
 | --- | --- |
 | TXT | UTF-8, with GB18030 fallback. Recognizes common Chinese chapter headings and English `Chapter` headings. |
 | Markdown | Splits at ATX headings and shows Markdown as text. |
-| EPUB | Uses `unzip`, follows the OPF spine, and reads titles and fragment anchors from EPUB 3 navigation or EPUB 2 NCX. |
+| EPUB | Uses `unzip`, follows the OPF spine, and reads titles and fragment anchors from EPUB 3 navigation or EPUB 2 NCX. Uses TXT heading rules when the table of contents is missing or leaves several headings in one section. |
 | FB2 | Reads XML sections and nested sections in document order. |
 | HTML, HTM | Extracts plain text with paragraph breaks and common named and numeric entities. |
-| MOBI, AZW, AZW3 | Requires Calibre's `ebook-convert` on PATH. |
-| PDF | Requires Poppler's `pdftotext` on PATH. Text is extracted in reading order without fixed page layout. Scanned documents require OCR outside Folio. |
+| MOBI, AZW, AZW3 | Requires Calibre's `ebook-convert` on PATH. Uses `ebook-meta` for the title when available. |
+| PDF | Requires Poppler's `pdftotext` on PATH. Uses `pdfinfo` for the title when available. Extracts text in reading order without fixed page layout. Scanned documents require OCR outside Folio. |
 | DOCX, ODT, RTF, RST, Org | Requires `pandoc` on PATH. |
 
-External conversion results are cached under `stdpath('cache')/folio` by absolute path, modification time, and size. Folio saves chapter and Unicode code point offsets to `stdpath('data')/folio/progress.json`.
+Folio caches converted text and any metadata title under `stdpath('cache')/folio` by absolute path, modification time, and size. If no title is available, Folio displays the filename. Folio saves chapter and Unicode code point offsets to `stdpath('data')/folio/progress.json`.
 
 ## Keys
 

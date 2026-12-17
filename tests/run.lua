@@ -102,13 +102,49 @@ test("EPUB 3 uses OPF spine, navigation fragments and URI resolution", function(
     ["OPS/nav/toc.xhtml"] = [[<html><body><nav epub:type="toc"><ol><li><a href="../one%20book.xhtml">One</a></li>
       <li><a href="../two.xhtml#start">Two</a></li><li><a href="../two.xhtml#tail">Tail</a></li></ol></nav></body></html>]],
     ["OPS/one book.xhtml"] = [[<html><head><title>Unused</title></head><body><p>Contents &lt;1&gt;</p></body></html>]],
-    ["OPS/two.xhtml"] = [[<html><body><h1 id="start">Start</h1><p>Text.</p><h2 id="tail">Extra</h2><p>End.</p></body></html>]],
+    ["OPS/two.xhtml"] = [[<html><body><h1 id="start">Start</h1><p>Text.</p>
+      <p>第一回 引文</p><p>Chapter II quotation</p><h2 id="tail">Extra</h2><p>End.</p></body></html>]],
   })
   local book = require("folio.book").load(epub)
   eq(book.title, "Archive & Title")
   eq(vim.tbl_map(function(chapter) return chapter.title end, book.chapters), { "Two", "Tail", "One" })
-  eq(book.chapters[1].text, "Start\n\nText.")
+  eq(book.chapters[1].text, "Start\n\nText.\n\n第一回 引文\n\nChapter II quotation")
   eq(book.chapters[3].text, "Contents <1>")
+end)
+
+test("EPUB splits paragraph headings when navigation only covers the footer", function()
+  local path = helpers.epub("sparse", {
+    ["META-INF/container.xml"] = container,
+    ["OPS/book.opf"] = [[<package><manifest><item id="nav" href="toc.xhtml" properties="nav"/>
+      <item id="first" href="first.xhtml"/><item id="second" href="second.xhtml"/>
+      <item id="footer" href="footer.xhtml"/></manifest>
+      <spine><itemref idref="first"/><itemref idref="second"/><itemref idref="footer"/></spine></package>]],
+    ["OPS/toc.xhtml"] = [[<nav epub:type="toc"><a href="footer.xhtml#license">License</a></nav>]],
+    ["OPS/first.xhtml"] = [[<html><body>
+      <p>第一回 開始</p><p>正文。</p><p>第二回 途中</p><p>正文。</p>
+      <p>第三回 未完</p><p>前半。</p></body></html>]],
+    ["OPS/second.xhtml"] = [[<html><body>
+      <p>後半。</p><p>第四回 山中</p><p>正文。</p><p>第五回 城中</p><p>正文。</p>
+      <p>第六回 結尾</p><p>正文。</p></body></html>]],
+    ["OPS/footer.xhtml"] = [[<html><body><p id="license">License text.</p></body></html>]],
+  })
+  local book = require("folio.book").load(path)
+  eq(vim.tbl_map(function(chapter) return chapter.title end, book.chapters),
+    { "第一回 開始", "第二回 途中", "第三回 未完", "第四回 山中", "第五回 城中", "第六回 結尾", "License" })
+  eq(book.chapters[3].text, "第三回 未完\n\n前半。\n\n後半。")
+end)
+
+test("EPUB without navigation recognizes even one text heading", function()
+  local path = helpers.epub("no-toc", {
+    ["META-INF/container.xml"] = container,
+    ["OPS/book.opf"] = [[<package><manifest><item id="body" href="body.xhtml"/></manifest>
+      <spine><itemref idref="body"/></spine></package>]],
+    ["OPS/body.xhtml"] = [[<html><head><title>Front matter</title></head><body>
+      <p>Intro.</p><p>Chapter I Full heading</p><p>Text.</p></body></html>]],
+  })
+  local book = require("folio.book").load(path)
+  eq(vim.tbl_map(function(chapter) return chapter.title end, book.chapters),
+    { "Front matter", "Chapter I Full heading" })
 end)
 
 test("EPUB 2 NCX supplies chapter titles", function()
@@ -236,6 +272,67 @@ printf 'Chapter 1\nConverted document.\n' > "$5"
     local converted, message = pcall(book.load, path)
     eq(converted, false)
     assert(tostring(message):find("requires pandoc", 1, true))
+  end, debug.traceback)
+  vim.env.PATH = previous
+  assert(ok, err)
+end)
+
+test("Calibre title metadata survives cache hits and falls back when unavailable", function()
+  local converter = helpers.file("calibre/ebook-convert", [[#!/bin/sh
+[ "$#" -eq 2 ] && [ -f "$1" ] || exit 2
+printf 'Chapter 1\nConverted book.\n' > "$2"
+]])
+  local metadata = helpers.file("calibre/ebook-meta", [[#!/bin/sh
+[ "$#" -eq 1 ] && [ -f "$1" ] || exit 2
+case "$1" in
+  *named.mobi) printf 'Title               :   西遊記  \nAuthor(s)           : Example\n' ;;
+  *blank.azw) printf 'Title               :   \nAuthor(s)           : Example\n' ;;
+  *) exit 1 ;;
+esac
+]])
+  assert(vim.uv.fs_chmod(converter, 448))
+  assert(vim.uv.fs_chmod(metadata, 448))
+  local previous = vim.env.PATH
+  local ok, err = xpcall(function()
+    vim.env.PATH = vim.fs.dirname(converter)
+    local book = require("folio.book")
+    local named = helpers.file("book with 'quotes' named.mobi", "source")
+    local blank = helpers.file("blank.azw", "source")
+    eq(book.load(named).title, "西遊記")
+    eq(book.load(blank).title, "blank.azw")
+    eq(book.load(helpers.file("failed.azw3", "source")).title, "failed.azw3")
+    assert(vim.uv.fs_unlink(metadata))
+    eq(book.load(helpers.file("missing.azw3", "source")).title, "missing.azw3")
+    assert(vim.uv.fs_unlink(converter))
+    eq(book.load(named).title, "西遊記")
+    eq(book.load(named).chapters[1].text, "Chapter 1\nConverted book.")
+    eq(book.load(blank).title, "blank.azw")
+  end, debug.traceback)
+  vim.env.PATH = previous
+  assert(ok, err)
+end)
+
+test("PDF reads and caches the pdfinfo title", function()
+  local converter = helpers.file("poppler/pdftotext", [[#!/bin/sh
+[ "$1" = "-enc" ] && [ "$2" = "UTF-8" ] && [ "$3" = "-nopgbrk" ] && [ -f "$4" ] || exit 2
+printf 'PDF text.\n' > "$5"
+]])
+  local metadata = helpers.file("poppler/pdfinfo", [[#!/bin/sh
+[ "$#" -eq 1 ] && [ -f "$1" ] || exit 2
+printf 'Title:          PDF title\nPages:          1\n'
+]])
+  assert(vim.uv.fs_chmod(converter, 448))
+  assert(vim.uv.fs_chmod(metadata, 448))
+  local previous = vim.env.PATH
+  local ok, err = xpcall(function()
+    vim.env.PATH = vim.fs.dirname(converter)
+    local book = require("folio.book")
+    local path = helpers.file("PDF with spaces.pdf", "source")
+    eq(book.load(path).title, "PDF title")
+    assert(vim.uv.fs_unlink(metadata))
+    eq(book.load(helpers.file("no PDF metadata.pdf", "source")).title, "no PDF metadata.pdf")
+    assert(vim.uv.fs_unlink(converter))
+    eq(book.load(path).title, "PDF title")
   end, debug.traceback)
   vim.env.PATH = previous
   assert(ok, err)

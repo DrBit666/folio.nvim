@@ -24,14 +24,14 @@ vim.opt.runtimepath:prepend("/path/to/folio.nvim")
 | --- | --- |
 | TXT | 优先使用 UTF-8，必要时尝试 GB18030。识别常见中文章、回、节和英文 `Chapter` 标题。 |
 | Markdown | 按 `#` 标题分章，以文本显示 Markdown 源内容。 |
-| EPUB | 依赖 `unzip`，按 OPF spine 阅读，使用 EPUB 3 导航或 EPUB 2 NCX 的标题和片段锚点。 |
+| EPUB | 依赖 `unzip`，按 OPF spine 阅读，使用 EPUB 3 导航或 EPUB 2 NCX 的标题和片段锚点。目录缺失或同一节内有多处未列入目录的标题时，按 TXT 的规则分章。 |
 | FB2 | 按文档顺序读取 XML 章节和嵌套章节。 |
 | HTML、HTM | 提取纯文本、段落和常见命名及数字实体。 |
-| MOBI、AZW、AZW3 | 需要 PATH 上的 Calibre `ebook-convert`。 |
-| PDF | 需要 PATH 上的 Poppler `pdftotext`。按阅读顺序提取文字。扫描件需要先做 OCR。 |
+| MOBI、AZW、AZW3 | 需要 PATH 上的 Calibre `ebook-convert`。有 `ebook-meta` 时用它读取书名。 |
+| PDF | 需要 PATH 上的 Poppler `pdftotext`。有 `pdfinfo` 时用它读取书名。按阅读顺序提取文字。扫描件需要先做 OCR。 |
 | DOCX、ODT、RTF、RST、Org | 需要 PATH 上的 `pandoc`。 |
 
-转换结果按绝对路径、修改时间和大小缓存到 `stdpath('cache')/folio`。阅读进度的章节和 Unicode 码点偏移保存在 `stdpath('data')/folio/progress.json`。
+转换后的正文和读取到的书名按绝对路径、修改时间和大小缓存到 `stdpath('cache')/folio`。没有书名时显示文件名。阅读进度的章节和 Unicode 码点偏移保存在 `stdpath('data')/folio/progress.json`。
 
 ## 默认快捷键
 

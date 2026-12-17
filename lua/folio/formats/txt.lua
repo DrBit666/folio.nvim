@@ -6,7 +6,7 @@ for char in ("零〇一二三四五六七八九十百千万两壹贰叁肆伍陆
   numerals[char] = true
 end
 
-local function heading(line)
+function M.heading(line)
   if #line > 240 then
     return
   end
@@ -37,7 +37,7 @@ local function heading(line)
 end
 
 function M.parse(data)
-  return { chapters = text.split(text.decode(data), heading) }
+  return { chapters = text.split(text.decode(data), M.heading) }
 end
 
 function M.load(path)

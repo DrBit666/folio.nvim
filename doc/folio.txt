@@ -1,0 +1,89 @@
+*folio.txt*                 Read ebooks in a Neovim window
+
+==============================================================================
+1. Reading                                                     *folio*
+
+Open a book with |:Folio|. Folio creates a read-only buffer showing one page
+in the current window. It wraps based on display cells, accounts for window
+columns and winbar, and keeps a chapter-relative Unicode character offset
+when the window changes size.
+
+Folio persists the chapter and offset in stdpath('data')/folio/progress.json.
+The winbar shows the book, chapter, chapter page number and total, and the
+percentage through the book. A total of … means pagination is still running.
+
+==============================================================================
+2. Commands                                                    *folio-commands*
+
+:Folio [file]                                                   *:Folio*
+        Open a book. Without a path, use the current buffer's file on disk.
+        Escape spaces with a backslash, or use command-line file completion.
+
+:FolioToc                                                       *:FolioToc*
+        Select a chapter using |vim.ui.select()|.
+
+:FolioGoto {percent}                                            *:FolioGoto*
+        Jump to a percentage from 0 through 100. Fractions are accepted.
+        100 selects the final page of the book.
+
+:FolioClose                                                     *:FolioClose*
+        Save progress and close the reader in the current window.
+
+==============================================================================
+3. Keys                                                        *folio-keys*
+
+Next page     <Space> <PageDown> l <Right> J <C-f>
+Previous page <BS> <PageUp> h <Left> K <C-b>
+Next chapter  ]]
+Prev chapter  [[
+Contents      t
+First / last  gg / G
+Close         q
+
+All mappings are buffer-local. Page turns cross chapter boundaries.
+
+==============================================================================
+4. Configuration                                               *folio-setup*
+
+Setup is optional. The defaults are equivalent to: >lua
+
+  require("folio").setup({
+    auto_open = false,
+    winbar = true,
+    max_width = 90,
+    padding = 2,
+    kinsoku = true,
+  })
+<
+max_width   Maximum text columns. Use 0 for the available width.
+padding     Minimum space on each side, reduced for narrow windows.
+kinsoku     Keep common CJK punctuation with preceding text where possible.
+auto_open   Handle EPUB, FB2, MOBI, AZW, AZW3, PDF, DOCX, ODT and RTF on edit.
+            TXT and Markdown open with :Folio.
+winbar      Show Folio's reading status in the window bar.
+
+Set keys with the action names next_page, prev_page, next_chapter,
+prev_chapter, toc, first, last, and close. For each action, give a string,
+a list of strings, or false to disable the mapping. Example: >lua
+
+  require("folio").setup({
+    keys = { next_page = "n", prev_page = "p", toc = false },
+  })
+<
+==============================================================================
+5. Formats                                                     *folio-formats*
+
+TXT             UTF-8, with GB18030 fallback. Common Chinese chapter headings
+                and English Chapter headings split text into chapters.
+Markdown        ATX headings split chapters. Text retains Markdown syntax.
+EPUB            Requires unzip. Follows OPF spine and EPUB 3 nav/EPUB 2 NCX.
+FB2             Reads XML sections in source order.
+HTML/HTM        Extracts plain text.
+MOBI/AZW/AZW3   Requires ebook-convert from Calibre.
+PDF             Requires pdftotext from Poppler.
+DOCX/ODT/RTF    Requires pandoc. RST and Org are available through :Folio.
+
+Converted text is cached at stdpath('cache')/folio. Reading is plain text.
+Images, CSS, fixed-layout EPUB, DRM and OCR are outside Folio's scope.
+
+ vim:tw=78:ts=8:noet:ft=help:norl:
